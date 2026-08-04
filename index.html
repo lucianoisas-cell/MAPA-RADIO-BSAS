@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Radios de Distancia desde Km 0 - Congreso de la Nación Argentina</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+  :root{
+    --navy:#152a4f;
+    --text-dark:#1c2b3a;
+    --muted:#5a6b7c;
+    --green:#2e7d32;
+    --blue:#2e6fd9;
+    --red:#d92b2b;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%; width:100%;
+    font-family:'Segoe UI', Arial, sans-serif;
+    background:#eef1f4;
+    color:var(--text-dark);
+    overflow:hidden;
+  }
+  #map{ position:absolute; top:0; bottom:0; left:0; right:340px; background:#dfe3e7; }
+
+  #statusBar{
+    position:absolute; top:0; left:0; right:340px; z-index:1000;
+    background:#ffc107; color:#3a2e00; font-size:12px; font-weight:700;
+    padding:6px 14px; text-align:center; display:none;
+  }
+  #statusBar.error{ background:#d92b2b; color:#fff; }
+  #statusBar.ok{ background:#2e7d32; color:#fff; }
+
+  .title-box{
+    position:absolute; top:16px; left:16px; z-index:900;
+    background:var(--navy); color:#fff; padding:14px 20px; border-radius:4px;
+    box-shadow:0 4px 14px rgba(0,0,0,.35); line-height:1.3; max-width:300px;
+  }
+  .title-box .l1{ font-size:17px; font-weight:800; letter-spacing:.4px; text-transform:uppercase; }
+  .title-box .l2{ font-size:12px; font-weight:600; color:#cfe0ff; text-transform:uppercase; margin-top:2px; }
+
+  #toolPanel{
+    position:absolute; top:100px; left:16px; z-index:900; width:300px;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .search-box{
+    background:#fff; border-radius:6px; box-shadow:0 3px 10px rgba(0,0,0,.3);
+    padding:8px; display:flex; gap:6px; position:relative;
+  }
+  .search-box input{
+    flex:1; border:1px solid #cfd6dd; border-radius:4px; padding:7px 9px; font-size:13px; outline:none;
+  }
+  .search-box button{
+    background:var(--navy); color:#fff; border:none; border-radius:4px;
+    padding:0 14px; font-size:13px; font-weight:700; cursor:pointer;
+  }
+  .search-box button:hover{ background:#0d1c38; }
+  .search-box button:disabled{ opacity:.6; cursor:default; }
+
+  #suggestions{
+    position:absolute; top:46px; left:8px; right:8px; z-index:950;
+    background:#fff; border-radius:6px; box-shadow:0 6px 16px rgba(0,0,0,.25);
+    max-height:220px; overflow-y:auto; display:none;
+  }
+  #suggestions div{
+    padding:9px 12px; font-size:12.5px; cursor:pointer; border-bottom:1px solid #eee;
+  }
+  #suggestions div:hover{ background:#f0f4f8; }
+  #suggestions div:last-child{ border-bottom:none; }
+
+  #resultPanel{
+    background:#fff; border-radius:6px; box-shadow:0 3px 12px rgba(0,0,0,.3); overflow:hidden;
+  }
+  #resultPanel .rp-header{
+    padding:8px 12px; font-size:11px; font-weight:800; letter-spacing:.6px;
+    text-transform:uppercase; color:#fff; background:#8a96a3;
+  }
+  #resultPanel .rp-body{ padding:10px 12px 12px 12px; }
+  #resultPanel .rp-dist{ font-size:20px; font-weight:800; color:var(--text-dark); }
+  #resultPanel .rp-zone{ font-size:13px; font-weight:700; margin-top:2px; color:var(--muted); }
+  #resultPanel .rp-time{ margin-top:8px; background:#f2f4f7; border-radius:5px; padding:8px 10px; font-size:13px; }
+  #resultPanel .rp-time b{ display:block; font-size:15px; }
+  #resultPanel .rp-addr{ margin-top:6px; font-size:11px; color:var(--muted); line-height:1.4; }
+
+  #sidebar{
+    position:absolute; top:0; right:0; bottom:0; width:340px;
+    background:#f7f8fa; border-left:1px solid #d7dce1; overflow-y:auto;
+    box-shadow:-4px 0 14px rgba(0,0,0,.08); z-index:900;
+  }
+  .side-header{
+    background:var(--navy); color:#fff; padding:14px 18px;
+    font-size:14px; font-weight:800; letter-spacing:1px; text-transform:uppercase;
+  }
+  .side-section{ padding:16px 18px; border-bottom:1px solid #e1e5e9; }
+  .side-section h4{
+    margin:0 0 10px 0; font-size:11px; font-weight:800; letter-spacing:.8px;
+    color:var(--muted); text-transform:uppercase;
+  }
+  .ref-row{ display:flex; align-items:flex-start; gap:10px; margin-bottom:10px; }
+  .ref-dash{ width:22px; height:0; border-top:3px dashed; margin-top:8px; flex-shrink:0; }
+  .ref-text b{ display:block; font-size:13px; }
+  .ref-text span{ font-size:11.5px; color:var(--muted); }
+  .poi-row{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .poi-icon{
+    width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    color:#fff; font-size:13px; flex-shrink:0; box-shadow:0 2px 6px rgba(0,0,0,.25);
+  }
+  .poi-text b{ display:block; font-size:13px; }
+  .poi-text span{ font-size:11.5px; color:var(--muted); }
+  .info-list{ margin:0; padding-left:16px; font-size:12px; color:var(--muted); line-height:1.6; }
+  .info-date{ font-size:11.5px; color:var(--muted); margin-top:10px; }
+
+  .km0box{
+    background:var(--navy); color:#fff; padding:8px 14px; border-radius:4px;
+    font-size:11.5px; box-shadow:0 3px 10px rgba(0,0,0,.35); line-height:1.4;
+  }
+  .km0box b{ display:block; font-size:12.5px; }
+
+  .radio-label{
+    color:#fff; font-weight:800; font-size:12px; padding:3px 10px; border-radius:4px;
+    box-shadow:0 2px 6px rgba(0,0,0,.35); white-space:nowrap; border:none !important;
+  }
+  .km0-marker{
+    background:#ffffff; border:3px solid var(--navy); border-radius:50%;
+    width:20px;height:20px; display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 0 4px rgba(21,42,79,.25); font-size:11px;
+  }
+  .leaflet-control-scale{ background:transparent; }
+
+  #watermark{
+    position:absolute; bottom:10px; right:352px; z-index:900;
+    background:rgba(21,42,79,0.85); color:#cfe0ff;
+    font-size:11px; font-weight:600; letter-spacing:.3px;
+    padding:5px 12px; border-radius:20px;
+    box-shadow:0 2px 8px rgba(0,0,0,.25);
+    pointer-events:none;
+  }
+</style>
+</head>
+<body>
+
+<div id="statusBar"></div>
+<div id="map"></div>
+<div id="watermark">Desarrollado por Luciano Isas</div>
+
+<div class="title-box">
+  <div class="l1">Radios de Distancia</div>
+  <div class="l2">Desde Km 0 (Congreso) · Buenos Aires, Argentina</div>
+</div>
+
+<div id="toolPanel">
+  <div class="search-box">
+    <input type="text" id="searchInput" placeholder="Buscar localidad, calle o dirección..." autocomplete="off"/>
+    <button id="searchBtn">Buscar</button>
+    <div id="suggestions"></div>
+  </div>
+  <div id="resultPanel">
+    <div class="rp-header" id="rp-header">Consulta de zona</div>
+    <div class="rp-body">
+      <div class="rp-dist" id="rp-dist">Sin consultar</div>
+      <div class="rp-zone" id="rp-zone">Hacé clic en el mapa o buscá una dirección arriba</div>
+      <div class="rp-time" id="rp-time" style="display:none;"></div>
+      <div class="rp-addr" id="rp-addr"></div>
+    </div>
+  </div>
+</div>
+
+<div id="sidebar">
+  <div class="side-header">Referencias</div>
+
+  <div class="side-section">
+    <h4>Radios de distancia y horas CCT</h4>
+    <div class="ref-row">
+      <div class="ref-dash" style="border-color:#2e7d32;"></div>
+      <div class="ref-text"><b>Hasta 30 km</b><span>1:00 hs abordo del auto</span></div>
+    </div>
+    <div class="ref-row">
+      <div class="ref-dash" style="border-color:#2e6fd9;"></div>
+      <div class="ref-text"><b>30 a 40 km</b><span>1:15 hs abordo del auto</span></div>
+    </div>
+    <div class="ref-row">
+      <div class="ref-dash" style="border-color:#d92b2b;"></div>
+      <div class="ref-text"><b>Desde 40 km</b><span>1:30 hs abordo del auto (tope máximo CCT)</span></div>
+    </div>
+  </div>
+
+  <div class="side-section">
+    <h4>Cómo usar esta herramienta</h4>
+    <ul class="info-list">
+      <li>Hacé <b>clic en cualquier punto del mapa</b> y te muestra la distancia al Km 0 y las horas a cargar en QuadMinds.</li>
+      <li>O escribí en el <b>buscador</b> arriba a la izquierda: te va mostrando sugerencias como en Google Maps, hacé clic en la que corresponda.</li>
+    </ul>
+  </div>
+
+  <div class="side-section">
+    <h4>Puntos de interés</h4>
+    <div class="poi-row">
+      <div class="poi-icon" style="background:#152a4f;">🏛️</div>
+      <div class="poi-text"><b>Km 0 · Congreso</b><span>Plaza del Congreso</span></div>
+    </div>
+    <div class="poi-row">
+      <div class="poi-icon" style="background:#2e6fd9;">✈️</div>
+      <div class="poi-text"><b>Aeroparque</b><span>Jorge Newbery</span></div>
+    </div>
+    <div class="poi-row">
+      <div class="poi-icon" style="background:#2e6fd9;">✈️</div>
+      <div class="poi-text"><b>Ezeiza</b><span>Ministro Pistarini</span></div>
+    </div>
+  </div>
+
+  <div class="side-section">
+    <h4>Información</h4>
+    <ul class="info-list">
+      <li>Distancias aproximadas en línea recta desde el Km 0 (Plaza del Congreso).</li>
+      <li>Los radios son orientativos y deben complementarse con tiempos reales de traslado según tránsito.</li>
+      <li>Fuente cartográfica: OpenStreetMap / CARTO.</li>
+    </ul>
+    <div class="info-date">Generado: Agosto 2026</div>
+    <div class="info-date" style="margin-top:6px; font-weight:700; color:var(--navy);">Desarrollado por Luciano Isas</div>
+  </div>
+</div>
+
+<script>
+function mostrarEstadoSistema(mensaje, tipo) {
+  const bar = document.getElementById('statusBar');
+  bar.textContent = mensaje;
+  bar.className = tipo || '';
+  bar.style.display = 'block';
+  if (tipo === 'ok') {
+    setTimeout(function(){ bar.style.display = 'none'; }, 2500);
+  }
+}
+
+window.addEventListener('error', function(e){
+  mostrarEstadoSistema('⚠ Error en la página: ' + e.message + ' (línea ' + e.lineno + ')', 'error');
+});
+
+try {
+
+  if (typeof L === 'undefined') {
+    throw new Error('La librería del mapa (Leaflet) no cargó. Revisá tu conexión a internet o si algún antivirus/firewall bloquea cdnjs.cloudflare.com');
+  }
+
+  const km0 = [-34.60954, -58.39240];
+
+  const map = L.map('map', {
+    zoomControl: true,
+    attributionControl: false
+  }).setView(km0, 9);
+
+  const baseLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
+    maxZoom: 19,
+    subdomains: ['a','b','c']
+  }).addTo(map);
+
+  let usedFallback = false;
+  baseLayer.on('tileerror', function () {
+    if (!usedFallback) {
+      usedFallback = true;
+      map.removeLayer(baseLayer);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        maxZoom: 19
+      }).addTo(map);
+    }
+  });
+
+  L.control.scale({ position:'bottomleft', metric:true, imperial:false, maxWidth:150 }).addTo(map);
+
+  const km0Control = L.control({ position: 'bottomleft' });
+  km0Control.onAdd = function () {
+    const div = L.DomUtil.create('div', 'km0box');
+    div.innerHTML = '<b>Km 0: Plaza del Congreso</b>Coordenadas: -34.6095, -58.3924';
+    return div;
+  };
+  km0Control.addTo(map);
+
+  // =========================================================
+  //  REGLA CCT: distancia -> tiempo de permanencia abordo
+  // =========================================================
+  const reglasCCT = [
+    { hastaKm: 30, color: '#2e7d32', horas: '1:00', label: 'Hasta 30 km' },
+    { hastaKm: 40, color: '#2e6fd9', horas: '1:15', label: '30 a 40 km' },
+    { hastaKm: Infinity, color: '#d92b2b', horas: '1:30', label: 'Desde 40 km (tope máximo CCT)' }
+  ];
+
+  function evaluarDistancia(distKm) {
+    for (let i = 0; i < reglasCCT.length; i++) {
+      if (distKm <= reglasCCT[i].hastaKm) return reglasCCT[i];
+    }
+    return reglasCCT[reglasCCT.length - 1];
+  }
+
+  let resultMarker = null;
+
+  function mostrarResultado(latlng, direccion) {
+    const distKm = map.distance(km0, latlng) / 1000;
+    const regla = evaluarDistancia(distKm);
+
+    document.getElementById('rp-header').style.background = regla.color;
+    document.getElementById('rp-dist').textContent = distKm.toFixed(2) + ' km';
+    document.getElementById('rp-zone').textContent = regla.label;
+    document.getElementById('rp-zone').style.color = regla.color;
+    const rpTime = document.getElementById('rp-time');
+    rpTime.style.display = 'block';
+    rpTime.innerHTML = 'Tiempo a cargar en QuadMinds:<br><b>' + regla.horas + ' hs abordo</b>';
+    document.getElementById('rp-addr').textContent = direccion || '';
+
+    if (resultMarker) { map.removeLayer(resultMarker); }
+    resultMarker = L.marker(latlng, {
+      icon: L.divIcon({
+        className: '',
+        html: '<div style="background:' + regla.color + ';border-radius:50%;width:16px;height:16px;border:3px solid #fff;box-shadow:0 0 0 3px rgba(0,0,0,.25);"></div>',
+        iconSize:[16,16]
+      }),
+      zIndexOffset: 1000
+    }).addTo(map);
+  }
+  window.mostrarResultado = mostrarResultado;
+
+  // ---- Radios (decorativos, no bloquean clic) ----
+  const radios = [
+    { km: 30, color: '#2e7d32' },
+    { km: 40, color: '#2e6fd9' },
+    { km: 50, color: '#f5a623' },
+    { km: 60, color: '#d92b2b' }
+  ];
+
+  radios.forEach(function(r){
+    L.circle(km0, {
+      radius: r.km * 1000,
+      color: r.color,
+      weight: 2.5,
+      fillColor: r.color,
+      fillOpacity: 0.04,
+      interactive: false
+    }).addTo(map);
+
+    const R = 6371;
+    const latOffset = (r.km / R) * (180 / Math.PI);
+    const labelLatLng = [km0[0] + latOffset, km0[1]];
+
+    L.marker(labelLatLng, {
+      icon: L.divIcon({
+        className: 'radio-label',
+        html: '<div style="background:' + r.color + ';" class="radio-label">' + r.km + ' km</div>',
+        iconSize: null
+      }),
+      interactive: false
+    }).addTo(map);
+  });
+
+  // ---- Marcador Km0 (también calcula distancia, es 0 pero consistente) ----
+  L.marker(km0, {
+    icon: L.divIcon({ className: 'km0-marker', html: '🏛️', iconSize:[20,20] })
+  }).addTo(map).on('click', function(){ mostrarResultado(km0, 'Km 0 · Congreso de la Nación Argentina'); });
+
+  // ---- Aeropuertos (el clic también calcula la distancia) ----
+  const aeroparque = [-34.5592, -58.4156];
+  const ezeiza = [-34.8222, -58.5358];
+
+  function iconoAvion() {
+    return L.divIcon({
+      className: '',
+      html: '<div style="background:#2e6fd9;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.35);font-size:13px;">✈️</div>',
+      iconSize:[26,26]
+    });
+  }
+
+  L.marker(aeroparque, { icon: iconoAvion() }).addTo(map)
+    .on('click', function(){ mostrarResultado(aeroparque, 'Aeroparque Jorge Newbery'); });
+
+  L.marker(ezeiza, { icon: iconoAvion() }).addTo(map)
+    .on('click', function(){ mostrarResultado(ezeiza, 'Ezeiza · Ministro Pistarini'); });
+
+  const bounds = L.latLng(km0).toBounds(124000); // 62km de radio = 124km de lado
+  map.fitBounds(bounds, { padding: [20,20] });
+
+  // Clic en cualquier punto del mapa
+  map.on('click', function (e) {
+    mostrarResultado(e.latlng, '');
+  });
+
+  // =========================================================
+  //  BUSCADOR con sugerencias tipo Google Maps (Nominatim)
+  // =========================================================
+  let debounceTimer = null;
+  const inputEl = document.getElementById('searchInput');
+  const suggEl = document.getElementById('suggestions');
+  const btnEl = document.getElementById('searchBtn');
+
+  function ocultarSugerencias() {
+    suggEl.style.display = 'none';
+    suggEl.innerHTML = '';
+  }
+
+  function pedirSugerencias(q) {
+    const viewbox = '-59.3,-33.9,-57.5,-35.3';
+    const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=6&viewbox=' + viewbox + '&bounded=0&q=' + encodeURIComponent(q);
+    fetch(url)
+      .then(function(resp){
+        if (!resp.ok) { throw new Error('HTTP ' + resp.status); }
+        return resp.json();
+      })
+      .then(function(data){
+        if (!data || data.length === 0) {
+          suggEl.innerHTML = '<div style="color:#d92b2b;">No se encontraron resultados</div>';
+          suggEl.style.display = 'block';
+          return;
+        }
+        suggEl.innerHTML = '';
+        data.forEach(function(item){
+          const row = document.createElement('div');
+          row.textContent = item.display_name;
+          row.addEventListener('click', function(){
+            const latlng = L.latLng(parseFloat(item.lat), parseFloat(item.lon));
+            map.setView(latlng, 14);
+            mostrarResultado(latlng, item.display_name);
+            inputEl.value = item.display_name;
+            ocultarSugerencias();
+          });
+          suggEl.appendChild(row);
+        });
+        suggEl.style.display = 'block';
+      })
+      .catch(function(err){
+        suggEl.innerHTML = '<div style="color:#d92b2b;">No se pudo conectar al buscador (' + err.message + ')</div>';
+        suggEl.style.display = 'block';
+        mostrarEstadoSistema('⚠ No se pudo conectar al servicio de búsqueda de direcciones. Podés seguir usando el mapa haciendo clic directamente.', 'error');
+      });
+  }
+
+  inputEl.addEventListener('input', function () {
+    clearTimeout(debounceTimer);
+    const val = inputEl.value.trim();
+    if (val.length < 3) { ocultarSugerencias(); return; }
+    debounceTimer = setTimeout(function(){
+      let q = val;
+      const low = val.toLowerCase();
+      if (low.indexOf('argentina') === -1 && low.indexOf('buenos aires') === -1) {
+        q = val + ', Buenos Aires, Argentina';
+      }
+      pedirSugerencias(q);
+    }, 400);
+  });
+
+  btnEl.addEventListener('click', function(){
+    const val = inputEl.value.trim();
+    if (!val) return;
+    let q = val;
+    const low = val.toLowerCase();
+    if (low.indexOf('argentina') === -1 && low.indexOf('buenos aires') === -1) {
+      q = val + ', Buenos Aires, Argentina';
+    }
+    pedirSugerencias(q);
+  });
+
+  inputEl.addEventListener('keypress', function(e){
+    if (e.key === 'Enter') { e.preventDefault(); btnEl.click(); }
+  });
+
+  document.addEventListener('click', function(e){
+    if (!document.querySelector('.search-box').contains(e.target)) {
+      ocultarSugerencias();
+    }
+  });
+
+  document.getElementById('toolPanel').addEventListener('mousedown', function(e){ e.stopPropagation(); });
+  document.getElementById('toolPanel').addEventListener('dblclick', function(e){ e.stopPropagation(); });
+
+  mostrarEstadoSistema('✓ Mapa cargado correctamente. Hacé clic en cualquier punto para probar.', 'ok');
+
+} catch (err) {
+  mostrarEstadoSistema('⚠ No se pudo iniciar el mapa: ' + err.message, 'error');
+  console.error(err);
+}
+</script>
+
+</body>
+</html>
